@@ -18,6 +18,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QThread>
 #include <cmath>
@@ -387,6 +388,41 @@ namespace demo
                 check((expected.head<3>() - (*r.cloud)[100].getVector3fMap()).norm() < .00001f,
                     "transform mismatch");
             });
+        test("Open3D examples: downsample, denoise, normals, plane, DBSCAN and ICP",
+            [&]
+            {
+                auto run = [&](Operation op,
+                               const Cloud::ConstPtr& cloud,
+                               const Cloud::ConstPtr& target = {})
+                {
+                    return execute(op, cloud, defaults(op), target);
+                };
+                const auto voxel = run(Operation::Open3dVoxel, scene);
+                check(!voxel.cloud->empty() && voxel.cloud->size() < scene->size(), "Open3D voxel");
+                const auto clean = run(Operation::Open3dStatistical, scene);
+                check(!clean.cloud->empty() && clean.cloud->size() < scene->size(), "Open3D SOR");
+                const auto normals = run(Operation::Open3dNormals, sphere);
+                check(
+                    normals.normals && normals.normals->size() == sphere->size(), "Open3D normals");
+                for (const auto& normal : *normals.normals)
+                {
+                    check(std::abs(normal.getNormalVector3fMap().norm() - 1.f) < .001f,
+                        "Open3D normal length");
+                }
+                const auto objects = run(Operation::Open3dPlane, scene);
+                check(!objects.cloud->empty() && objects.cloud->size() < scene->size(),
+                    "Open3D plane complement");
+                const auto clusters = run(Operation::Open3dDbscan, objects.cloud);
+                check(clusters.colors.size() == objects.cloud->size() &&
+                        clusters.detail.contains("3 簇"),
+                    "Open3D DBSCAN labels");
+                const auto fixed = makeRegistrationTarget();
+                const auto aligned = run(Operation::Open3dIcp, displaced(fixed), fixed);
+                check(aligned.target == fixed && aligned.fitness > .99 &&
+                        (aligned.cloud->front().getVector3fMap() - fixed->front().getVector3fMap())
+                                .norm() < .001f,
+                    "Open3D ICP correspondence and transform");
+            });
         test("ICP recovers known displacement",
             [&]
             {
@@ -463,7 +499,12 @@ namespace demo
                 auto list = window.findChild<QListWidget*>("algorithmList");
                 auto button = window.findChild<QPushButton*>("runButton");
                 auto parameter = window.findChild<QDoubleSpinBox*>("parameter0");
-                check(list && button && parameter && list->count() == 15, "UI controls");
+                auto tabs = window.findChild<QTabWidget*>("workspaceTabs");
+                auto open3d = window.findChild<QWidget*>("open3dWorkspace");
+                auto pcl = window.findChild<QWidget*>("pclWorkspace");
+                check(list && button && parameter && tabs && open3d && pcl && tabs->count() == 4 &&
+                        list->count() == 15,
+                    "UI controls and workspace tabs");
                 auto originalView = window.findChild<PointCloudView*>("originalView");
                 auto resultView = window.findChild<PointCloudView*>("resultView");
                 check(originalView && resultView, "point cloud views missing");
@@ -501,8 +542,36 @@ namespace demo
                     "run button did not process input");
                 window.undo();
                 check(window.currentResult().cloud->size() == initial, "undo");
+                tabs->setCurrentWidget(open3d);
+                check(list->count() == 6 && open3d->isAncestorOf(list) &&
+                        list->currentItem()->text().contains("体素降采样"),
+                    "Open3D tab selection");
+                const auto open3dOriginal = window.originalCloud();
+                button->click();
+                waitForWindow(window);
+                check(window.currentResult().cloud->size() < initial, "Open3D UI execution");
+                const auto open3dResult = window.currentResult().cloud;
+                tabs->setCurrentWidget(pcl);
+                check(window.originalCloud() != open3dOriginal &&
+                        window.currentResult().cloud->size() == initial,
+                    "Open3D changed PCL data");
+                window.undo();
+                tabs->setCurrentWidget(open3d);
+                check(window.currentResult().cloud == open3dResult,
+                    "Switching workspaces discarded the Open3D result");
+                window.undo();
+                check(window.currentResult().cloud->size() == initial, "Open3D UI undo");
+                window.loadSample(2);
+                check(
+                    tabs->currentWidget() == open3d && list->currentItem()->text().contains("ICP"),
+                    "ICP sample left the Open3D workspace");
+                check(window.currentResult().target != nullptr, "Open3D ICP target missing");
                 // 真实选择算法并点击按钮，验证分割 → 聚类的连续处理路径。
                 window.selectOperation(Operation::Plane);
+                check(
+                    tabs->currentWidget() == pcl && list->count() == 15 && pcl->isAncestorOf(list),
+                    "PCL workspace restored");
+                check(!window.currentResult().target, "Open3D ICP target leaked into PCL");
                 button->click();
                 waitForWindow(window);
                 window.selectOperation(Operation::Clusters);
@@ -513,7 +582,8 @@ namespace demo
                         !window.currentResult().colors.empty(),
                     "UI pipeline");
                 QApplication::processEvents();
-                QString screenshot = QFileInfo(reportPath).absolutePath() + "/PCLDemo-preview.png";
+                QString screenshot =
+                    QFileInfo(reportPath).absolutePath() + "/SpatialVisionLab-preview.png";
                 QDir().mkpath(QFileInfo(screenshot).absolutePath());
                 check(window.grab().save(screenshot), "UI screenshot save failed");
                 window.reset();

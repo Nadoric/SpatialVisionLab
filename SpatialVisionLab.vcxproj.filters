@@ -54,7 +54,7 @@
         <ClCompile Include="$(IntDir)moc_PointCloudView.cpp">
             <Filter>Generated Files</Filter>
         </ClCompile>
-        <ClCompile Include="$(IntDir)qrc_PCLDemo.cpp">
+        <ClCompile Include="$(IntDir)qrc_SpatialVisionLab.cpp">
             <Filter>Generated Files</Filter>
         </ClCompile>
     </ItemGroup>
@@ -77,18 +77,21 @@
         <ClInclude Include="src\PointCloudView.h">
             <Filter>Header Files</Filter>
         </ClInclude>
+        <ClInclude Include="src\PreviewRaster.h">
+            <Filter>Header Files</Filter>
+        </ClInclude>
     </ItemGroup>
     <ItemGroup>
-        <ResourceCompile Include="resources\PCLDemo.rc">
+        <ResourceCompile Include="resources\SpatialVisionLab.rc">
             <Filter>Resource Files</Filter>
         </ResourceCompile>
-        <Image Include="resources\pcldemo.ico">
+        <Image Include="resources\spatialvisionlab.ico">
             <Filter>Resource Files</Filter>
         </Image>
-        <None Include="resources\PCLDemo.qrc">
+        <None Include="resources\SpatialVisionLab.qrc">
             <Filter>Resource Files</Filter>
         </None>
-        <None Include="resources\pcldemo.png">
+        <None Include="resources\spatialvisionlab.png">
             <Filter>Resource Files</Filter>
         </None>
         <None Include="README.md">
@@ -98,6 +101,9 @@
             <Filter>Configuration</Filter>
         </None>
         <None Include="config\OpenCV.props">
+            <Filter>Configuration</Filter>
+        </None>
+        <None Include="config\PreviewLibraries.props">
             <Filter>Configuration</Filter>
         </None>
         <None Include="config\PCL1.15.1_Debug.props">
@@ -110,6 +116,9 @@
             <Filter>Build Scripts</Filter>
         </None>
         <None Include="Build-Release.cmd">
+            <Filter>Build Scripts</Filter>
+        </None>
+        <None Include="Run-SpatialVisionLab.cmd">
             <Filter>Build Scripts</Filter>
         </None>
     </ItemGroup>

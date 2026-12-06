@@ -11,6 +11,8 @@ class QDoubleSpinBox;
 class QLabel;
 class QPushButton;
 class QCloseEvent;
+class QTabWidget;
+class QTextDocument;
 
 namespace demo
 {
@@ -41,12 +43,12 @@ namespace demo
 
         const Result& currentResult() const
         {
-            return current_;
+            return workspace().current;
         }
 
         const Cloud::ConstPtr originalCloud() const
         {
-            return original_;
+            return workspace().original;
         }
 
         void loadSample(int kind); // 0=桌面场景，1=球面，2=ICP。也供自动验证调用。
@@ -59,7 +61,19 @@ namespace demo
         void closeEvent(QCloseEvent*) override;
 
       private:
+        struct CloudWorkspace
+        {
+            Cloud::Ptr original;
+            Cloud::Ptr target;
+            Result current;
+            std::vector<Result> history;
+        };
+
         void buildUi();
+        void updateWorkspace();
+        bool isOpen3dWorkspace() const;
+        CloudWorkspace& workspace();
+        const CloudWorkspace& workspace() const;
         void updateSpecification();
         void refresh();
         void fitViews();
@@ -73,8 +87,17 @@ namespace demo
             std::function<void(const Result&)> success);
         const Specification& specification() const;
         QListWidget* operations_ = nullptr;
+        QLabel* heading_ = nullptr;
+        QLabel* workspaceTitle_ = nullptr;
+        QAction* nativeViewerAction_ = nullptr;
+        QTabWidget* workspaceTabs_ = nullptr;
+        QWidget* pointWorkspace_ = nullptr;
+        QWidget* pclPage_ = nullptr;
+        QWidget* open3dPage_ = nullptr;
+        std::array<int, 2> selectedRows_{};
         QTextBrowser* help_ = nullptr;
         QPlainTextEdit* log_ = nullptr;
+        std::array<QTextDocument*, 2> workspaceLogs_{};
         std::array<QDoubleSpinBox*, 4> parameters_{};
         std::array<QLabel*, 4> parameterLabels_{};
         QLabel* summary_ = nullptr;
@@ -85,11 +108,10 @@ namespace demo
         PointCloudView* originalView_ = nullptr;
         PointCloudView* resultView_ = nullptr;
         RgbdPanel* rgbdPanel_ = nullptr;
+        RgbdPanel* open3dRgbdPanel_ = nullptr;
         std::vector<QAction*> changingActions_;
         QFutureWatcher<JobOutcome>* watcher_ = nullptr;
-        Cloud::Ptr original_;
-        Cloud::Ptr target_;
-        Result current_;
-        std::vector<Result> history_;
+        CloudWorkspace pclData_;
+        CloudWorkspace open3dData_;
     };
 } // namespace demo

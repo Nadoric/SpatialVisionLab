@@ -88,7 +88,8 @@ namespace demo
         QImage image_;
     };
 
-    RgbdPanel::RgbdPanel(QWidget* parent) : QWidget(parent)
+    RgbdPanel::RgbdPanel(QString backend, QWidget* parent)
+        : QWidget(parent), backend_(std::move(backend))
     {
         buildUi();
         loadExample();
@@ -106,7 +107,7 @@ namespace demo
         std::function<Result()> source, std::function<bool(const Result&)> send)
     {
         sourceProvider_ = std::move(source);
-        sendToPcl_ = std::move(send);
+        sendToWorkspace_ = std::move(send);
     }
 
     void RgbdPanel::setExternalBusy(bool busy)
@@ -135,11 +136,11 @@ namespace demo
     {
         auto layout = new QVBoxLayout(this);
         layout->setContentsMargins(18, 12, 18, 12);
-        auto title = new QLabel("OpenCV + PCL · 图像与三维联动");
+        auto title = new QLabel(QString("OpenCV + %1 · 图像与三维联动").arg(backend_));
         title->setStyleSheet("font-size:22px;font-weight:700;color:#17324d;");
         layout->addWidget(title);
-        layout->addWidget(
-            new QLabel("RGB-D 图像 → OpenCV 处理 → 像素反投影 → PCL 算法 → 深度回投影"));
+        layout->addWidget(new QLabel(
+            QString("RGB-D 图像 → OpenCV 处理 → 像素反投影 → %1 算法 → 深度回投影").arg(backend_)));
 
         toolbar_ = new QWidget;
         auto tools = new QHBoxLayout(toolbar_);
@@ -171,19 +172,20 @@ namespace demo
             {
                 exportImage(true);
             });
-        auto send = addButton("发送至 PCL 工作区",
+        auto send = addButton(QString("发送至 %1 工作区").arg(backend_),
             [this]
             {
-                if (sendToPcl_ && sendToPcl_(result_.points))
+                if (sendToWorkspace_ && sendToWorkspace_(result_.points))
                 {
-                    appendLog("已发送当前结果到 PCL；可继续滤波、分割、重建或配准。");
+                    appendLog(
+                        QString("已发送当前结果到 %1；可在对应工作区继续处理。").arg(backend_));
                 }
                 else
                 {
                     appendLog("发送失败：点云为空或工作区正在计算。");
                 }
             });
-        send->setObjectName("sendRgbdToPcl");
+        send->setObjectName(QString("sendRgbdTo%1").arg(backend_ == "PCL" ? "Pcl" : "Open3d"));
         tools->addStretch();
         layout->addWidget(toolbar_);
 
@@ -199,7 +201,7 @@ namespace demo
         algorithms_->setObjectName("cvAlgorithmList");
         for (const auto& specification : cvSpecifications())
         {
-            algorithms_->addItem(specification.title);
+            algorithms_->addItem(QString(specification.title).replace("PCL", backend_));
         }
         controls->addWidget(algorithms_);
 
@@ -213,7 +215,7 @@ namespace demo
             parameterForm->addRow(parameterLabels_[i], parameters_[i]);
         }
         controls->addLayout(parameterForm);
-        auto run = new QPushButton("执行 OpenCV → PCL");
+        auto run = new QPushButton("执行算法");
         run->setObjectName("cvRunButton");
         run->setMinimumHeight(40);
         run->setStyleSheet("background:#087fbb;color:white;font-weight:700;");
@@ -272,7 +274,7 @@ namespace demo
         images->addWidget(inputImage_);
         images->addWidget(outputImage_);
         previews->addWidget(images);
-        cloudView_ = new PointCloudView("OpenCV → PCL 三维预览");
+        cloudView_ = new PointCloudView(QString("OpenCV → %1 三维预览").arg(backend_));
         cloudView_->setObjectName("rgbdCloudView");
         previews->addWidget(cloudView_);
         previews->setSizes({290, 390});
@@ -327,11 +329,12 @@ namespace demo
         help_->setHtml(QString(
             "<h3>%1</h3><p style='color:#087fbb'>%2</p><p>%3</p>"
             "<p>每次执行从当前加载的原始 RGB-D 图像开始，不累积修改输入图。"
-            "仅第 10 项读取 PCL 工作区的当前点云。</p>"
-            "<p>颜色在预览中保留。发送后，PCL 算法通常只输出 XYZ，辅助颜色不会自动传播。</p>")
-                .arg(specification.title.toHtmlEscaped(),
-                    specification.api.toHtmlEscaped(),
-                    specification.description.toHtmlEscaped()));
+            "仅第 10 项读取 %4 工作区的当前点云。</p>"
+            "<p>颜色在预览中保留。发送后，%4 算法通常只输出 XYZ，辅助颜色不会自动传播。</p>")
+                .arg(QString(specification.title).replace("PCL", backend_).toHtmlEscaped(),
+                    QString(specification.api).replace("PCL", backend_).toHtmlEscaped(),
+                    QString(specification.description).replace("PCL", backend_).toHtmlEscaped(),
+                    backend_));
     }
 
     void RgbdPanel::loadExample()
@@ -443,7 +446,7 @@ namespace demo
                 }
                 catch (...)
                 {
-                    job.error = "未知 OpenCV / PCL 异常。";
+                    job.error = "发生未知异常。";
                 }
                 job.milliseconds = timer.nsecsElapsed() / 1000000.0;
                 return job;
@@ -474,11 +477,15 @@ namespace demo
             specification.operation == CvOperation::ProjectCloud && sourceProvider_
             ? sourceProvider_()
             : Result{};
-        startJob(specification.title,
-            [snapshot, sampling, specification, values, source]
+        startJob(QString(specification.title).replace("PCL", backend_),
+            [snapshot, sampling, specification, values, source, backend = backend_]
             {
                 CvJob job;
                 job.result = executeCv(specification.operation, snapshot, values, sampling, source);
+                if (specification.operation == CvOperation::ProjectCloud)
+                {
+                    job.result.detail.replace("PCL 输入", backend + " 输入");
+                }
                 return job;
             });
     }

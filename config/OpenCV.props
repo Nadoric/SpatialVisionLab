@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup Label="UserMacros">
-    <OpenCVRoot Condition="'$(OpenCVRoot)'==''">D:\opencv\5.0.0\opencv</OpenCVRoot>
+    <OpenCVRoot Condition="'$(OpenCVRoot)'==''">$(MSBuildThisFileDirectory)../third_party/opencv</OpenCVRoot>
   </PropertyGroup>
   <PropertyGroup>
     <OpenCVDebugSuffix Condition="'$(Configuration)'=='Debug'">d</OpenCVDebugSuffix>

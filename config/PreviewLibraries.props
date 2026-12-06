@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="UserMacros">
+    <PreviewBoostRoot Condition="'$(PreviewBoostRoot)'==''">$(MSBuildThisFileDirectory)../third_party/boost</PreviewBoostRoot>
+    <PreviewVtkRoot Condition="'$(PreviewVtkRoot)'==''">$(MSBuildThisFileDirectory)../third_party/vtk</PreviewVtkRoot>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PreviewVtkInclude>$(PreviewVtkRoot)\vtk-9.7.2.data\headers\vtk-9.7</PreviewVtkInclude>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <Link>
+      <AdditionalDependencies>$(PreviewVtkRoot)\lib\vtkCommonCore-9.7.2.lib;$(PreviewVtkRoot)\lib\vtksys-9.7.2.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup Condition="'$(Configuration)'=='Release'">
+    <PreviewVtkDll Include="$(PreviewVtkRoot)\bin\vtkCommonCore-9.7.2.dll;$(PreviewVtkRoot)\bin\vtkfmt-9.7.2.dll;$(PreviewVtkRoot)\bin\vtkscn-9.7.2.dll;$(PreviewVtkRoot)\bin\vtktoken-9.7.2.dll;$(PreviewVtkRoot)\bin\vtksys-9.7.2.dll;$(PreviewVtkRoot)\bin\vtkloguru-9.7.2.dll" />
+  </ItemGroup>
+  <Target Name="CheckPreviewLibraries" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(PreviewBoostRoot)\boost\container\small_vector.hpp')" Text="Boost 1.92 headers missing. Set PreviewBoostRoot in config\PreviewLibraries.props." />
+    <Error Condition="'$(Configuration)'=='Release' And (!Exists('$(PreviewVtkInclude)\vtkSMPTools.h') Or !Exists('$(PreviewVtkRoot)\lib\vtkCommonCore-9.7.2.lib') Or !Exists('$(PreviewVtkRoot)\lib\vtksys-9.7.2.lib'))" Text="VTK 9.7.2 SDK missing. Set PreviewVtkRoot in config\PreviewLibraries.props." />
+    <Error Condition="'$(Configuration)'=='Release' And !Exists('%(PreviewVtkDll.Identity)')" Text="Missing preview runtime: %(PreviewVtkDll.Identity)" />
+  </Target>
+  <Target Name="CopyPreviewRuntime" AfterTargets="Build" Condition="'$(Configuration)'=='Release'">
+    <Copy SourceFiles="@(PreviewVtkDll)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+</Project>

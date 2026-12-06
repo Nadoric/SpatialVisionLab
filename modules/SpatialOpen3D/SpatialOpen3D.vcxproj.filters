@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <ItemGroup>
+        <Filter Include="Source Files">
+            <UniqueIdentifier>{F290C125-8904-44CC-9E88-E89CFD25E181}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Header Files">
+            <UniqueIdentifier>{788AD4A3-C0A9-479F-AF7C-9033779833BD}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Configuration">
+            <UniqueIdentifier>{B52E4197-8260-4F94-B7E9-46D2AE99A948}</UniqueIdentifier>
+        </Filter>
+    </ItemGroup>
+    <ItemGroup>
+        <ClCompile Include="SpatialOpen3D.cpp">
+            <Filter>Source Files</Filter>
+        </ClCompile>
+        <ClInclude Include="SpatialOpen3D.h">
+            <Filter>Header Files</Filter>
+        </ClInclude>
+        <None Include="Open3D.props">
+            <Filter>Configuration</Filter>
+        </None>
+    </ItemGroup>
+</Project>

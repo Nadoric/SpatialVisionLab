@@ -2,7 +2,7 @@
 
 ## 立即体验
 
-启动 `Run-Demo.cmd`，或打开 `PCLDemo.sln` 后按 F5，切换到“OpenCV + PCL 联动”页签。
+启动 `Run-SpatialVisionLab.cmd`，或打开 `SpatialVisionLab.sln` 后按 F5，切换到“OpenCV + PCL 联动”页签。
 
 默认已生成 320×240 的配准 RGB-D 示例：背景平面、红色矩形、绿色圆形、蓝色三角形、颜色纹理、深度噪声和一个小孔洞。上方比较输入图与处理图，下方查看带像素辅助色的三维结果。
 

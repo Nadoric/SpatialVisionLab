@@ -254,9 +254,10 @@ namespace demo
                 window.show();
                 auto panel = window.rgbdPanel();
                 auto tabs = window.findChild<QTabWidget*>("workspaceTabs");
-                auto algorithms = window.findChild<QComboBox*>("cvAlgorithmList");
-                auto run = window.findChild<QPushButton*>("cvRunButton");
-                auto send = window.findChild<QPushButton*>("sendRgbdToPcl");
+                expect(panel && tabs, "OpenCV workspace missing");
+                auto algorithms = panel->findChild<QComboBox*>("cvAlgorithmList");
+                auto run = panel->findChild<QPushButton*>("cvRunButton");
+                auto send = panel->findChild<QPushButton*>("sendRgbdToPcl");
                 expect(panel && tabs && algorithms && run && send && algorithms->count() == 10,
                     "OpenCV UI controls missing");
                 tabs->setCurrentIndex(1);
@@ -285,11 +286,11 @@ namespace demo
                     "Reverse projection failed");
                 const auto previous = panel->currentResult().points.cloud->size();
                 algorithms->setCurrentIndex(1);
-                window.findChild<QDoubleSpinBox*>("cvParameter0")->setValue(4);
+                panel->findChild<QDoubleSpinBox*>("cvParameter0")->setValue(4);
                 run->click();
                 waitForCv(window);
                 expect(panel->currentResult().points.cloud->size() == previous &&
-                        window.findChild<QPlainTextEdit*>("cvLogView")
+                        panel->findChild<QPlainTextEdit*>("cvLogView")
                             ->toPlainText()
                             .contains("失败"),
                     "Failed operation changed state");
@@ -301,6 +302,42 @@ namespace demo
                 QDir().mkpath(QFileInfo(screenshot).absolutePath());
                 QApplication::processEvents();
                 expect(window.grab().save(screenshot), "OpenCV UI screenshot save failed");
+                auto open3dRgbd = tabs->findChild<QWidget*>("open3dRgbdWorkspace");
+                auto open3dPage = tabs->findChild<QWidget*>("open3dWorkspace");
+                expect(open3dRgbd && open3dPage, "OpenCV / Open3D tabs missing");
+                auto open3dAlgorithms = open3dRgbd->findChild<QComboBox*>("cvAlgorithmList");
+                auto open3dRun = open3dRgbd->findChild<QPushButton*>("cvRunButton");
+                auto open3dSend = open3dRgbd->findChild<QPushButton*>("sendRgbdToOpen3d");
+                expect(
+                    open3dAlgorithms && open3dRun && open3dSend, "Open3D RGB-D controls missing");
+                tabs->setCurrentIndex(0);
+                const auto pclResult = window.currentResult().cloud;
+                tabs->setCurrentWidget(open3dRgbd);
+                open3dAlgorithms->setCurrentIndex(6);
+                open3dRun->click();
+                waitForCv(window);
+                open3dSend->click();
+                expect(tabs->currentWidget() == open3dPage &&
+                        window.currentResult().cloud->size() == selectedCount &&
+                        window.currentResult().colors.size() == selectedCount,
+                    "RGB-D transfer to Open3D lost points or colors");
+                window.selectOperation(Operation::Open3dVoxel);
+                window.executeSelected();
+                waitForCv(window);
+                const auto filtered = window.currentResult().cloud->size();
+                expect(filtered > 0 && filtered < selectedCount, "Open3D filtering failed");
+                tabs->setCurrentWidget(open3dRgbd);
+                open3dAlgorithms->setCurrentIndex(9);
+                open3dRun->click();
+                waitForCv(window);
+                auto open3dLog = open3dRgbd->findChild<QPlainTextEdit*>("cvLogView");
+                expect(open3dLog &&
+                        open3dLog->toPlainText().contains(
+                            QString("Open3D 输入 %1 点").arg(filtered)),
+                    "Open3D reverse projection failed");
+                tabs->setCurrentIndex(0);
+                expect(
+                    window.currentResult().cloud == pclResult, "Open3D RGB-D transfer changed PCL");
                 window.close();
                 QApplication::processEvents();
             });

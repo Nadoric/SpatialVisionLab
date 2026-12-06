@@ -13,7 +13,7 @@
   <PropertyGroup Label="Globals">
     <ProjectGuid>{87EB47DD-805E-48A6-979A-3E52A8A8D415}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
-    <RootNamespace>PCLDemo</RootNamespace>
+    <RootNamespace>SpatialVisionLab</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <PreferredToolArchitecture>x64</PreferredToolArchitecture>
   </PropertyGroup>
@@ -33,8 +33,8 @@
   </ImportGroup>
   <PropertyGroup>
     <OutDir>$(MSBuildProjectDirectory)\bin\$(Configuration)\</OutDir>
-    <IntDir>$(MSBuildProjectDirectory)\obj\$(PlatformToolset)\$(Platform)\$(Configuration)\</IntDir>
-    <TargetName>PCLDemo</TargetName>
+    <IntDir>$(MSBuildProjectDirectory)\obj\SpatialVisionLab\$(PlatformToolset)\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName>SpatialVisionLab</TargetName>
     <LocalDebuggerCommand>$(TargetPath)</LocalDebuggerCommand>
     <LocalDebuggerWorkingDirectory>$(MSBuildProjectDirectory)</LocalDebuggerWorkingDirectory>
     <LocalDebuggerEnvironment>PATH=$(OpenCVRoot)\build\x64\vc16\bin;$(PCLRoot)\bin;$(PCLRoot)\3rdParty\VTK\bin;$(PCLRoot)\3rdParty\FLANN\bin;$(PCLRoot)\3rdParty\Qhull\bin;$(OpenNI2Root)\Redist;$(QtRoot)\bin;%PATH%
@@ -57,7 +57,7 @@ QT_QPA_PLATFORM_PLUGIN_PATH=$(QtRoot)\plugins\platforms</LocalDebuggerEnvironmen
     <ClCompile Include="src\CvSelfTest.cpp" />
     <ClCompile Include="$(IntDir)moc_MainWindow.cpp" />
     <ClCompile Include="$(IntDir)moc_PointCloudView.cpp" />
-    <ClCompile Include="$(IntDir)qrc_PCLDemo.cpp" />
+    <ClCompile Include="$(IntDir)qrc_SpatialVisionLab.cpp" />
     <ClInclude Include="src\Algorithms.h" />
     <ClInclude Include="src\SelfTest.h" />
     <ClInclude Include="src\RgbdAlgorithms.h" />
@@ -67,28 +67,40 @@ QT_QPA_PLATFORM_PLUGIN_PATH=$(QtRoot)\plugins\platforms</LocalDebuggerEnvironmen
   <ItemGroup>
     <ClInclude Include="src\MainWindow.h" />
     <ClInclude Include="src\PointCloudView.h" />
+    <ClInclude Include="src\PreviewRaster.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" />
-    <None Include="resources\PCLDemo.qrc" />
-    <None Include="resources\pcldemo.png" />
-    <Image Include="resources\pcldemo.ico" />
-    <ResourceCompile Include="resources\PCLDemo.rc" />
+    <None Include="resources\SpatialVisionLab.qrc" />
+    <None Include="resources\spatialvisionlab.png" />
+    <Image Include="resources\spatialvisionlab.ico" />
+    <ResourceCompile Include="resources\SpatialVisionLab.rc" />
     <None Include="config\QtAndProject.props" />
     <None Include="config\OpenCV.props" />
+    <None Include="config\PreviewLibraries.props" />
     <None Include="config\PCL1.15.1_Debug.props" />
     <None Include="config\PCL1.15.1_Release.props" />
     <None Include="Build-Debug.cmd" />
     <None Include="Build-Release.cmd" />
+    <None Include="Run-SpatialVisionLab.cmd" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="modules\SpatialOpen3D\SpatialOpen3D.vcxproj">
+      <Project>{053E37B1-294A-4AE5-AC64-156683D43865}</Project>
+    </ProjectReference>
+    <ProjectReference Include="PreviewRaster.vcxproj">
+      <Project>{6EEB113B-17F4-4ACA-9793-C2958BE156C3}</Project>
+      <SetPlatform>Platform=x64</SetPlatform>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />
   <!-- Qt 资源内嵌到程序，窗口图标不依赖运行目录中的外部文件。 -->
-  <Target Name="GenerateQtResources" BeforeTargets="ClCompile" DependsOnTargets="PrepareForBuild;CheckLocalDependencies" Inputs="$(MSBuildProjectDirectory)\resources\PCLDemo.qrc;$(MSBuildProjectDirectory)\resources\pcldemo.ico;$(QtRoot)\bin\rcc.exe;$(MSBuildProjectFullPath)" Outputs="$(IntDir)qrc_PCLDemo.cpp">
+  <Target Name="GenerateQtResources" BeforeTargets="ClCompile" DependsOnTargets="PrepareForBuild;CheckLocalDependencies" Inputs="$(MSBuildProjectDirectory)\resources\SpatialVisionLab.qrc;$(MSBuildProjectDirectory)\resources\spatialvisionlab.ico;$(QtRoot)\bin\rcc.exe;$(MSBuildProjectFullPath)" Outputs="$(IntDir)qrc_SpatialVisionLab.cpp">
     <MakeDir Directories="$(IntDir)" />
-    <Exec Command="&quot;$(QtRoot)\bin\rcc.exe&quot; --name PCLDemo &quot;$(MSBuildProjectDirectory)\resources\PCLDemo.qrc&quot; -o &quot;$(IntDir)qrc_PCLDemo.cpp&quot;" />
+    <Exec Command="&quot;$(QtRoot)\bin\rcc.exe&quot; --name SpatialVisionLab &quot;$(MSBuildProjectDirectory)\resources\SpatialVisionLab.qrc&quot; -o &quot;$(IntDir)qrc_SpatialVisionLab.cpp&quot;" />
     <ItemGroup>
-      <FileWrites Include="$(IntDir)qrc_PCLDemo.cpp" />
+      <FileWrites Include="$(IntDir)qrc_SpatialVisionLab.cpp" />
     </ItemGroup>
   </Target>
   <!-- 一个目标内顺序运行 moc；输入未变化时跳过，生成完成之后再进入 C++ 编译。

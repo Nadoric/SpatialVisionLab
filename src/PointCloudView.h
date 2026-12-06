@@ -1,5 +1,6 @@
 #pragma once
 #include "Algorithms.h"
+#include "PreviewRaster.h"
 #include <QWidget>
 #include <QPointF>
 #include <QImage>
@@ -65,12 +66,6 @@ namespace demo
         void mouseDoubleClickEvent(QMouseEvent*) override;
 
       private:
-        struct DisplayPoint
-        {
-            Eigen::Vector3f position;
-            QRgb color;
-        };
-
         void invalidateFrame();
         void beginInteraction();
         void rebuildDisplayData();
@@ -84,8 +79,8 @@ namespace demo
         int pointSize_ = 3;
         bool showNormals_ = true;
         bool showMesh_ = true;
-        std::vector<DisplayPoint> cloudPoints_;
-        std::vector<DisplayPoint> targetPoints_;
+        std::vector<PreviewPoint> cloudPoints_;
+        std::vector<PreviewPoint> targetPoints_;
         std::vector<std::array<Eigen::Vector3f, 3>> triangles_;
         std::vector<std::array<Eigen::Vector3f, 2>> normalLines_;
         QTimer interactionTimer_;

@@ -39,7 +39,13 @@ namespace demo
         RadiusSearch,
         Octree,
         Transform,
-        Icp
+        Icp,
+        Open3dVoxel,
+        Open3dStatistical,
+        Open3dNormals,
+        Open3dPlane,
+        Open3dDbscan,
+        Open3dIcp
     };
 
     struct Parameter

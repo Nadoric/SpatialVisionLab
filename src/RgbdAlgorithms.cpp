@@ -544,7 +544,7 @@ namespace demo
             case CvOperation::ProjectCloud:
             {
                 cvRequire(sourceCloud.cloud && !sourceCloud.cloud->empty(),
-                    "PCL workspace has no cloud to project.");
+                    "The linked workspace has no cloud to project.");
                 result.depth = cv::Mat::zeros(frame.depth.size(), CV_32FC1);
                 cv::Mat colors = cv::Mat::zeros(frame.bgr.size(), CV_8UC3);
                 for (std::size_t i = 0; i < sourceCloud.cloud->size(); ++i)

@@ -1,6 +1,7 @@
 param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 . "$PSScriptRoot\Environment.ps1"
-$application = "$projectRoot\bin\$Configuration\PCLDemo.exe"
+if (-not $cmakeExe) { throw 'cmake.exe was not found on PATH.' }
+$application = "$projectRoot\bin\$Configuration\SpatialVisionLab.exe"
 if (-not [System.IO.File]::Exists($application)) { throw 'Build the selected configuration first.' }
 $report = "$projectRoot\artifacts\self-test-$Configuration.txt"
 # 通过控制台启动器等待 GUI 子系统程序，兼容 Windows PowerShell 5 和 PowerShell 7。

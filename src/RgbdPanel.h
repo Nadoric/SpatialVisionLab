@@ -30,7 +30,7 @@ namespace demo
     class RgbdPanel : public QWidget
     {
       public:
-        explicit RgbdPanel(QWidget* parent = nullptr);
+        explicit RgbdPanel(QString backend = "PCL", QWidget* parent = nullptr);
         ~RgbdPanel() override;
 
         void setCallbacks(std::function<Result()> source, std::function<bool(const Result&)> send);
@@ -52,6 +52,7 @@ namespace demo
         CameraIntrinsics intrinsics() const;
         RgbdOptions options() const;
 
+        QString backend_;
         RgbdFrame frame_;
         CvResult result_;
         QComboBox* algorithms_ = nullptr;
@@ -73,6 +74,6 @@ namespace demo
         QFutureWatcher<CvJob>* watcher_ = nullptr;
         bool externalBusy_ = false;
         std::function<Result()> sourceProvider_;
-        std::function<bool(const Result&)> sendToPcl_;
+        std::function<bool(const Result&)> sendToWorkspace_;
     };
 } // namespace demo

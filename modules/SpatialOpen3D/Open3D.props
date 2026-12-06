@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="UserMacros">
+    <Open3DRoot Condition="'$(Open3DRoot)'==''">$(MSBuildThisFileDirectory)../../third_party/open3d</Open3DRoot>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(Open3DRoot)\include;$(Open3DRoot)\include\open3d\3rdparty;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>$(Open3DRoot)\lib\Open3D.lib;$(Open3DRoot)\lib\tbb12.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <Open3DRuntime Include="$(Open3DRoot)\bin\Open3D.dll;$(Open3DRoot)\bin\tbb12.dll" />
+  </ItemGroup>
+  <Target Name="CheckOpen3D" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(Open3DRoot)\include\open3d\geometry\PointCloud.h') Or !Exists('$(Open3DRoot)\lib\Open3D.lib') Or !Exists('$(Open3DRoot)\lib\tbb12.lib')" Text="Open3D SDK missing. Set Open3DRoot in modules\SpatialOpen3D\Open3D.props." />
+    <Error Condition="!Exists('%(Open3DRuntime.Identity)')" Text="Missing Open3D runtime: %(Open3DRuntime.Identity)" />
+  </Target>
+  <Target Name="CopyOpen3DRuntime" AfterTargets="Build">
+    <Copy SourceFiles="@(Open3DRuntime)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

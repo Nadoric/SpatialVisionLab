@@ -6,7 +6,6 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 namespace demo
 {
@@ -60,7 +59,7 @@ namespace demo
     void PointCloudView::rebuildDisplayData()
     {
         auto sample =
-            [&](const Cloud::ConstPtr& cloud, std::vector<DisplayPoint>& points, bool target)
+            [&](const Cloud::ConstPtr& cloud, std::vector<PreviewPoint>& points, bool target)
         {
             points.clear();
             if (!cloud)
@@ -79,7 +78,7 @@ namespace demo
                 const Color color = target
                     ? Color{68, 223, 153}
                     : (data_.colors.size() == cloud->size() ? data_.colors[i] : Color{});
-                points.push_back({point.getVector3fMap(), qRgb(color.r, color.g, color.b)});
+                points.push_back({{point.x, point.y, point.z}, qRgb(color.r, color.g, color.b)});
             }
         };
         sample(data_.cloud, cloudPoints_, false);
@@ -301,66 +300,34 @@ namespace demo
             pointLayer_ = QImage(frame_.size(), QImage::Format_ARGB32_Premultiplied);
         }
         pointLayer_.setDevicePixelRatio(ratio);
-        pointLayer_.fill(Qt::transparent);
+        if (pointLayer_.isNull())
+        {
+            return;
+        }
         const int pixelWidth = pointLayer_.width();
         const int pixelHeight = pointLayer_.height();
-        auto* pixels = reinterpret_cast<QRgb*>(pointLayer_.bits());
-        const int rowStride = pointLayer_.bytesPerLine() / int(sizeof(QRgb));
         depthBuffer_.resize(std::size_t(pixelWidth) * pixelHeight);
-        std::fill(
-            depthBuffer_.begin(), depthBuffer_.end(), -std::numeric_limits<double>::infinity());
-        auto* depths = depthBuffer_.data();
+        const PreviewRaster raster{reinterpret_cast<std::uint32_t*>(pointLayer_.bits()),
+            depthBuffer_.data(),
+            pixelWidth,
+            pixelHeight,
+            std::size_t(pointLayer_.bytesPerLine()) / sizeof(QRgb)};
+        clearPreviewRaster(raster);
 
-        // 点精灵直接写入像素深度缓冲：无需排序，也无需逐点切换 QPainter 画笔。
-        // 所有缓冲按实际设备像素分配，保证高 DPI 下的点大小与遮挡关系一致。
+        const PreviewProjection projection{
+            {camera_.center.x(), camera_.center.y(), camera_.center.z()},
+            {screenX_.x() * ratio, screenX_.y() * ratio, screenX_.z() * ratio},
+            {screenY_.x() * ratio, screenY_.y() * ratio, screenY_.z() * ratio},
+            {depthDirection_.x(), depthDirection_.y(), depthDirection_.z()},
+            screenCenter_.x() * ratio,
+            screenCenter_.y() * ratio};
         const double radius = std::max(.5, pointSize_ * ratio / 2.);
-        const int extent = int(std::ceil(radius));
-        std::vector<QPoint> footprint;
-        for (int y = -extent; y <= extent; ++y)
-        {
-            for (int x = -extent; x <= extent; ++x)
-            {
-                if (x * x + y * y <= radius * radius)
-                {
-                    footprint.emplace_back(x, y);
-                }
-            }
-        }
-        auto draw = [&](const std::vector<DisplayPoint>& points)
+        auto draw = [&](const std::vector<PreviewPoint>& points)
         {
             const auto step = interactionTimer_.isActive()
                 ? std::max<std::size_t>(1, (points.size() + 11999) / 12000)
                 : 1;
-            for (std::size_t i = 0; i < points.size(); i += step)
-            {
-                const auto& point = points.data()[i];
-                double depth = 0.;
-                const QPointF xy = project(point.position, &depth) * ratio;
-                if (!std::isfinite(xy.x()) || !std::isfinite(xy.y()) || !std::isfinite(depth) ||
-                    xy.x() < -extent || xy.y() < -extent || xy.x() >= pixelWidth + extent ||
-                    xy.y() >= pixelHeight + extent)
-                {
-                    continue;
-                }
-                const int centerX = qRound(xy.x());
-                const int centerY = qRound(xy.y());
-                for (std::size_t j = 0; j < footprint.size(); ++j)
-                {
-                    const auto& offset = footprint.data()[j];
-                    const int x = centerX + offset.x();
-                    const int y = centerY + offset.y();
-                    if (x < 0 || x >= pixelWidth || y < 0 || y >= pixelHeight)
-                    {
-                        continue;
-                    }
-                    const auto index = std::size_t(y) * pixelWidth + x;
-                    if (depth >= depths[index])
-                    {
-                        depths[index] = depth;
-                        pixels[std::size_t(y) * rowStride + x] = point.color;
-                    }
-                }
-            }
+            drawPreviewPoints(raster, projection, points.data(), points.size(), step, radius);
         };
         draw(cloudPoints_);
         draw(targetPoints_);

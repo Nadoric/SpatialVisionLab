@@ -24,10 +24,12 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTextBrowser>
+#include <QTextDocument>
 #include <QTabWidget>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -35,11 +37,21 @@
 
 namespace demo
 {
+    namespace
+    {
+        bool isOpen3dOperation(Operation op)
+        {
+            return op >= Operation::Open3dVoxel && op <= Operation::Open3dIcp;
+        }
+    } // namespace
+
     MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     {
-        setWindowTitle("OpenCV + PCL Demo · 图像与点云算法实验室");
+        setWindowTitle("SpatialVisionLab · 三维视觉实验室");
         resize(1540, 960);
         setMinimumSize(1140, 760);
+        open3dData_.original = makeScene();
+        open3dData_.current.cloud = open3dData_.original;
         buildUi();
         loadSample(0);
     }
@@ -55,7 +67,8 @@ namespace demo
 
     bool MainWindow::isBusy() const
     {
-        return watcher_ != nullptr || (rgbdPanel_ && rgbdPanel_->isBusy());
+        return watcher_ != nullptr || (rgbdPanel_ && rgbdPanel_->isBusy()) ||
+            (open3dRgbdPanel_ && open3dRgbdPanel_->isBusy());
     }
 
     void MainWindow::buildUi()
@@ -157,7 +170,7 @@ namespace demo
             viewMenu,
             false)
             ->setShortcut(QKeySequence("F"));
-        action(
+        nativeViewerAction_ = action(
             "PCL 原生查看器",
             [this]
             {
@@ -171,27 +184,27 @@ namespace demo
             [this]
             {
                 QMessageBox::information(this,
-                    "PCL Demo 使用说明",
+                    "三维视觉实验室使用说明",
                     "1. 打开 PCD / PLY，或使用三个内置示例。\n"
                     "2. 选择算法，阅读右侧说明并调整参数。\n"
                     "3. 执行后，右侧结果成为下次运算的输入；左侧原始数据保持不变。\n"
                     "4. 可撤销最近 8 步，或恢复原始数据；点云与三角网格分别导出。\n\n"
                     "两侧视图同步：左键旋转、右键平移、滚轮缩放、F 适应、双击恢复角度。\n"
                     "嵌入视图为 Qt 正交投影，显示最多抽样 45,000 点，网格显示线框。\n"
-                    "“PCL 原生查看器”另开 PCLVisualizer / VTK 窗口，支持完整点云交互。\n\n"
+                    "\n"
                     "本项目处理 XYZ 字段；RGB、强度、法线和特征不会写入点云导出。\n"
                     "单位遵循输入坐标。详细参数、学习路线和限制见项目 README.md。");
             });
 
         auto central = new QWidget(this);
+        pointWorkspace_ = central;
         auto layout = new QVBoxLayout(central);
         layout->setContentsMargins(18, 12, 18, 12);
         layout->setSpacing(12);
-        auto title =
-            new QLabel("点云算法实验室  <span style='font-size:12px;color:#64819b'>PCL 1.15 · "
-                       "C++17 · Qt 6</span>");
-        title->setStyleSheet("font-size:23px;font-weight:700;color:#17324d;");
-        layout->addWidget(title);
+        workspaceTitle_ = new QLabel;
+        workspaceTitle_->setObjectName("workspaceTitle");
+        workspaceTitle_->setStyleSheet("font-size:23px;font-weight:700;color:#17324d;");
+        layout->addWidget(workspaceTitle_);
         auto hint =
             new QLabel("加载 / 生成点云  →  选择算法与参数  →  比较结果  →  连续处理 / 导出");
         hint->setStyleSheet("color:#6b8195;padding-bottom:4px;");
@@ -201,16 +214,12 @@ namespace demo
         operationPanel_ = new QWidget;
         auto panelLayout = new QVBoxLayout(operationPanel_);
         panelLayout->setContentsMargins(0, 0, 8, 0);
-        auto heading = new QLabel("算法目录  /  15 个示例");
-        heading->setStyleSheet("font-weight:700;color:#38546e;padding:8px 0;");
-        panelLayout->addWidget(heading);
+        heading_ = new QLabel;
+        heading_->setStyleSheet("font-weight:700;color:#38546e;padding:8px 0;");
+        panelLayout->addWidget(heading_);
         operations_ = new QListWidget;
         operations_->setObjectName("algorithmList");
         operations_->setMinimumWidth(212);
-        for (const auto& spec : specifications())
-        {
-            operations_->addItem(spec.title);
-        }
         operations_->setSpacing(2);
         panelLayout->addWidget(operations_, 1);
         parameterTitle_ = new QLabel("参数");
@@ -355,7 +364,13 @@ namespace demo
         log_ = new QPlainTextEdit;
         log_->setObjectName("logView");
         log_->setReadOnly(true);
-        log_->setMaximumBlockCount(1200);
+        for (auto*& document : workspaceLogs_)
+        {
+            document = new QTextDocument(this);
+            document->setDocumentLayout(new QPlainTextDocumentLayout(document));
+            document->setMaximumBlockCount(1200);
+        }
+        log_->setDocument(workspaceLogs_[0]);
         log_->setMinimumHeight(90);
         logLayout->addWidget(log_);
         connect(clear, &QPushButton::clicked, log_, &QPlainTextEdit::clear);
@@ -363,38 +378,66 @@ namespace demo
         vertical->setSizes({650, 150});
         layout->addWidget(vertical, 1);
         auto tabs = new QTabWidget;
+        workspaceTabs_ = tabs;
         tabs->setObjectName("workspaceTabs");
-        tabs->addTab(central, "PCL 点云工作区");
+        pclPage_ = new QWidget;
+        pclPage_->setObjectName("pclWorkspace");
+        open3dPage_ = new QWidget;
+        open3dPage_->setObjectName("open3dWorkspace");
+        for (auto* page : {pclPage_, open3dPage_})
+        {
+            auto* pageLayout = new QVBoxLayout(page);
+            pageLayout->setContentsMargins(0, 0, 0, 0);
+        }
+        tabs->addTab(pclPage_, "PCL 点云工作区");
         rgbdPanel_ = new RgbdPanel;
         tabs->addTab(rgbdPanel_, "OpenCV + PCL 联动");
-        rgbdPanel_->setCallbacks(
-            [this]
-            {
-                return current_;
-            },
-            [this, tabs](const Result& result)
-            {
-                if (isBusy() || !result.cloud || result.cloud->empty())
+        tabs->addTab(open3dPage_, "Open3D 工作区");
+        open3dRgbdPanel_ = new RgbdPanel("Open3D");
+        open3dRgbdPanel_->setObjectName("open3dRgbdWorkspace");
+        tabs->addTab(open3dRgbdPanel_, "OpenCV + Open3D 联动");
+        auto connectRgbd = [this, tabs](RgbdPanel* panel, CloudWorkspace& data, QWidget* page)
+        {
+            panel->setCallbacks(
+                [&data]
                 {
-                    return false;
-                }
-
-                original_ = result.cloud;
-                current_ = result;
-                target_.reset();
-                history_.clear();
-                refresh();
-                fitViews();
-                tabs->setCurrentIndex(0);
-                appendLog(QString("已接收 OpenCV 生成的 %1 点；单位为米，坐标为相机坐标系。")
-                        .arg(result.cloud->size()));
-                return true;
-            });
+                    return data.current;
+                },
+                [this, tabs, &data, page](const Result& result)
+                {
+                    if (isBusy() || !result.cloud || result.cloud->empty())
+                    {
+                        return false;
+                    }
+                    data.original = result.cloud;
+                    data.current = result;
+                    data.target.reset();
+                    data.history.clear();
+                    tabs->setCurrentWidget(page);
+                    refresh();
+                    fitViews();
+                    appendLog(QString("已接收 OpenCV 生成的 %1 点；单位为米，坐标为相机坐标系。")
+                            .arg(result.cloud->size()));
+                    return true;
+                });
+        };
+        connectRgbd(rgbdPanel_, pclData_, pclPage_);
+        connectRgbd(open3dRgbdPanel_, open3dData_, open3dPage_);
         setCentralWidget(tabs);
         statusBar()->showMessage("就绪 · 完整数据参与计算，嵌入视图仅对显示进行抽样");
-        connect(
-            operations_, &QListWidget::currentRowChanged, this, &MainWindow::updateSpecification);
-        operations_->setCurrentRow(0);
+        connect(operations_,
+            &QListWidget::currentRowChanged,
+            this,
+            [this](int row)
+            {
+                if (row >= 0)
+                {
+                    selectedRows_[isOpen3dWorkspace() ? 1 : 0] = row;
+                    updateSpecification();
+                }
+            });
+        connect(tabs, &QTabWidget::currentChanged, this, &MainWindow::updateWorkspace);
+        updateWorkspace();
         setStyleSheet(
             "QMainWindow{background:#f4f7fb;} QWidget{font-size:12px;}"
             "QToolBar{background:white;border-bottom:1px solid #dce5ee;spacing:5px;padding:8px;}"
@@ -412,10 +455,66 @@ namespace demo
             "QSplitter::handle{background:#e5edf5;} QStatusBar{color:#607c91;}");
     }
 
+    bool MainWindow::isOpen3dWorkspace() const
+    {
+        return workspaceTabs_->currentWidget() == open3dPage_;
+    }
+
+    MainWindow::CloudWorkspace& MainWindow::workspace()
+    {
+        return isOpen3dWorkspace() ? open3dData_ : pclData_;
+    }
+
+    const MainWindow::CloudWorkspace& MainWindow::workspace() const
+    {
+        return isOpen3dWorkspace() ? open3dData_ : pclData_;
+    }
+
+    void MainWindow::updateWorkspace()
+    {
+        auto* page = workspaceTabs_->currentWidget();
+        nativeViewerAction_->setVisible(page == pclPage_ || page == rgbdPanel_);
+        if (page != pclPage_ && page != open3dPage_)
+        {
+            return;
+        }
+        if (pointWorkspace_->parentWidget() == page)
+        {
+            return;
+        }
+
+        // 复用预览控件，切换时加载各页单独保存的数据。
+        page->layout()->addWidget(pointWorkspace_);
+        pointWorkspace_->show();
+        const bool open3d = isOpen3dWorkspace();
+        log_->setDocument(workspaceLogs_[open3d ? 1 : 0]);
+        workspaceTitle_->setText(
+            QString("三维视觉实验室  <span style='font-size:12px;color:#64819b'>%1 · "
+                    "C++17 · Qt 6</span>")
+                .arg(open3d ? "Open3D 0.20" : "PCL 1.15"));
+        const QSignalBlocker blocker(operations_);
+        operations_->clear();
+        const auto& specs = specifications();
+        for (int i = 0; i < int(specs.size()); ++i)
+        {
+            if (isOpen3dOperation(specs[i].operation) == open3d)
+            {
+                auto* item = new QListWidgetItem(specs[i].title, operations_);
+                item->setData(Qt::UserRole, i);
+            }
+        }
+        operations_->setCurrentRow(selectedRows_[open3d ? 1 : 0]);
+        heading_->setText(QString("%1 算法  /  %2 个示例")
+                .arg(open3d ? "Open3D" : "PCL")
+                .arg(operations_->count()));
+        updateSpecification();
+        refresh();
+        fitViews();
+    }
+
     const Specification& MainWindow::specification() const
     {
-        int row = std::clamp(operations_->currentRow(), 0, int(specifications().size()) - 1);
-        return specifications()[row];
+        return specifications()[operations_->currentItem()->data(Qt::UserRole).toInt()];
     }
 
     void MainWindow::updateSpecification()
@@ -454,12 +553,15 @@ namespace demo
 
     void MainWindow::selectOperation(Operation op)
     {
-        const auto& items = specifications();
-        for (int i = 0; i < int(items.size()); ++i)
+        auto* page = isOpen3dOperation(op) ? open3dPage_ : pclPage_;
+        workspaceTabs_->setCurrentWidget(page);
+        for (int row = 0; row < operations_->count(); ++row)
         {
-            if (items[i].operation == op)
+            const int index = operations_->item(row)->data(Qt::UserRole).toInt();
+            if (specifications()[index].operation == op)
             {
-                operations_->setCurrentRow(i);
+                operations_->setCurrentRow(row);
+                return;
             }
         }
     }
@@ -471,7 +573,13 @@ namespace demo
 
     void MainWindow::setBusy(bool busy)
     {
+        // 后台任务的结果交回发起任务的工作区，计算期间保留当前页签。
+        for (int i = 0; i < workspaceTabs_->count(); ++i)
+        {
+            workspaceTabs_->setTabEnabled(i, !busy || i == workspaceTabs_->currentIndex());
+        }
         rgbdPanel_->setExternalBusy(busy);
+        open3dRgbdPanel_->setExternalBusy(busy);
         operationPanel_->setEnabled(!busy);
         for (auto action : changingActions_)
         {
@@ -557,8 +665,9 @@ namespace demo
         {
             values[i] = parameters_[i]->value();
         }
-        auto input = Cloud::ConstPtr(current_.cloud);
-        auto target = Cloud::ConstPtr(target_);
+        auto& data = workspace();
+        auto input = Cloud::ConstPtr(data.current.cloud);
+        auto target = Cloud::ConstPtr(data.target);
         auto op = spec.operation;
         runTask(
             spec.title,
@@ -566,51 +675,61 @@ namespace demo
             {
                 return execute(op, input, values, target);
             },
-            [this](const Result& result)
+            [this, &data](const Result& result)
             {
-                auto previousCount = current_.cloud->size();
-                if (history_.size() >= 8)
+                auto previousCount = data.current.cloud->size();
+                if (data.history.size() >= 8)
                 {
-                    history_.erase(history_.begin());
+                    data.history.erase(data.history.begin());
                 }
-                history_.push_back(current_);
-                current_ = result;
-                appendLog(
-                    QString("输入 %1 → 输出 %2 点").arg(previousCount).arg(current_.cloud->size()));
+                data.history.push_back(data.current);
+                data.current = result;
+                appendLog(QString("输入 %1 → 输出 %2 点")
+                        .arg(previousCount)
+                        .arg(data.current.cloud->size()));
                 // 不在每次滤波后自动重新居中，保留共同参考系，坐标变换的位移也可直接看见。
             });
     }
 
     void MainWindow::loadSample(int kind)
     {
+        auto& data = workspace();
         if (isBusy())
         {
             return;
         }
-        target_.reset();
-        history_.clear();
-        current_ = Result{};
+        const bool open3d = isOpen3dWorkspace();
+        data.target.reset();
+        data.history.clear();
+        data.current = Result{};
         if (kind == 2)
         {
-            target_ = makeRegistrationTarget();
-            original_ = displaced(target_);
-            selectOperation(Operation::Icp);
+            data.target = makeRegistrationTarget();
+            data.original = displaced(data.target);
+            selectOperation(open3d ? Operation::Open3dIcp : Operation::Icp);
         }
         else
         {
-            original_ = kind == 1 ? makeSphere() : makeScene();
-            selectOperation(kind == 1 ? Operation::Normal : Operation::Voxel);
+            data.original = kind == 1 ? makeSphere() : makeScene();
+            if (open3d)
+            {
+                selectOperation(kind == 1 ? Operation::Open3dNormals : Operation::Open3dVoxel);
+            }
+            else
+            {
+                selectOperation(kind == 1 ? Operation::Normal : Operation::Voxel);
+            }
         }
-        current_.cloud = original_;
+        data.current.cloud = data.original;
         if (kind == 2)
         {
-            current_.target = target_;
+            data.current.target = data.target;
         }
         appendLog(QString("已生成%1：%2 点。")
                 .arg(kind == 2      ? " ICP 错位点云与目标"
                         : kind == 1 ? "球面示例"
                                     : "桌面场景")
-                .arg(original_->size()));
+                .arg(data.original->size()));
         refresh();
         fitViews();
     }
@@ -623,6 +742,7 @@ namespace demo
         {
             return;
         }
+        const bool open3d = isOpen3dWorkspace();
         runTask(
             asTarget ? "加载目标点云" : "加载点云",
             [filename]
@@ -632,20 +752,20 @@ namespace demo
                 r.detail = filename;
                 return r;
             },
-            [this, asTarget](const Result& r)
+            [this, asTarget, open3d](const Result& r)
             {
                 if (asTarget)
                 {
-                    target_ = r.cloud;
-                    current_.target = target_;
-                    selectOperation(Operation::Icp);
+                    workspace().target = r.cloud;
+                    workspace().current.target = workspace().target;
+                    selectOperation(open3d ? Operation::Open3dIcp : Operation::Icp);
                 }
                 else
                 {
-                    original_ = r.cloud;
-                    current_ = r;
-                    target_.reset();
-                    history_.clear();
+                    workspace().original = r.cloud;
+                    workspace().current = r;
+                    workspace().target.reset();
+                    workspace().history.clear();
                 }
                 refresh();
                 fitViews();
@@ -654,7 +774,7 @@ namespace demo
 
     void MainWindow::saveResult(bool mesh)
     {
-        if (mesh && (!current_.mesh || current_.mesh->polygons.empty()))
+        if (mesh && (!workspace().current.mesh || workspace().current.mesh->polygons.empty()))
         {
             appendLog("尚无三角网格：先对球面示例执行“贪婪三角化”。");
             return;
@@ -671,7 +791,7 @@ namespace demo
         {
             filename += mesh ? ".ply" : ".pcd";
         }
-        auto snapshot = current_;
+        auto snapshot = workspace().current;
         runTask(
             mesh ? "导出网格" : "导出点云",
             [filename, snapshot, mesh]
@@ -695,7 +815,7 @@ namespace demo
 
     void MainWindow::openNativeViewer()
     {
-        if (!current_.cloud || current_.cloud->empty())
+        if (!workspace().current.cloud || workspace().current.cloud->empty())
         {
             appendLog("无点云可显示。");
             return;
@@ -705,7 +825,7 @@ namespace demo
         QDir().mkpath(folder);
         QString filename = folder + "/native-preview-" +
             QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz") + ".pcd";
-        auto cloud = Cloud::ConstPtr(current_.cloud);
+        auto cloud = Cloud::ConstPtr(workspace().current.cloud);
         runTask(
             "准备 PCL 原生查看器",
             [cloud, filename]
@@ -731,26 +851,28 @@ namespace demo
 
     void MainWindow::undo()
     {
-        if (isBusy() || history_.empty())
+        auto& data = workspace();
+        if (isBusy() || data.history.empty())
         {
             return;
         }
-        current_ = history_.back();
-        history_.pop_back();
+        data.current = data.history.back();
+        data.history.pop_back();
         refresh();
         appendLog("已撤销上一步。");
     }
 
     void MainWindow::reset()
     {
-        if (isBusy() || !original_)
+        auto& data = workspace();
+        if (isBusy() || !data.original)
         {
             return;
         }
-        current_ = Result{};
-        current_.cloud = original_;
-        current_.target = target_;
-        history_.clear();
+        data.current = Result{};
+        data.current.cloud = data.original;
+        data.current.target = data.target;
+        data.history.clear();
         refresh();
         fitViews();
         appendLog("已恢复原始数据，处理链已清空。");
@@ -758,28 +880,31 @@ namespace demo
 
     void MainWindow::refresh()
     {
+        auto& data = workspace();
         Result original;
-        original.cloud = original_;
+        original.cloud = data.original;
         originalView_->setResult(original);
-        resultView_->setResult(current_);
+        resultView_->setResult(data.current);
         summary_->setText(QString("原始 %1 点   →   当前 %2 点     |     可撤销 %3 步")
-                .arg(original_ ? original_->size() : 0)
-                .arg(current_.cloud->size())
-                .arg(history_.size()));
-        targetLabel_->setText(target_
+                .arg(data.original ? data.original->size() : 0)
+                .arg(data.current.cloud->size())
+                .arg(data.history.size()));
+        targetLabel_->setText(data.target
                 ? QString("ICP 目标：已加载 %1 点 · 绿色叠加仅用于显示，不合并进导出结果。")
-                      .arg(target_->size())
+                      .arg(data.target->size())
                 : "ICP 目标：未加载 · 使用 ICP 示例或“加载 ICP 目标”准备数据。");
     }
 
     void MainWindow::fitViews()
     {
+        auto& data = workspace();
         Eigen::Vector3f low = Eigen::Vector3f::Constant(std::numeric_limits<float>::max());
         Eigen::Vector3f high = -low;
         bool any = false;
         // 两侧共享同一个包围盒，避免各自自动缩放掩盖变换、裁剪等真实差异。
-        for (const auto& cloud :
-            {Cloud::ConstPtr(original_), Cloud::ConstPtr(current_.cloud), Cloud::ConstPtr(target_)})
+        for (const auto& cloud : {Cloud::ConstPtr(data.original),
+                 Cloud::ConstPtr(data.current.cloud),
+                 Cloud::ConstPtr(data.target)})
         {
             if (!cloud)
             {
@@ -810,8 +935,7 @@ namespace demo
         if (isBusy())
         {
             event->ignore();
-            statusBar()->showMessage(
-                "任务尚在运行，请等待完成后关闭。PCL 运算不支持安全强制中断。");
+            statusBar()->showMessage("任务尚在运行，请等待完成后关闭。");
         }
         else
         {

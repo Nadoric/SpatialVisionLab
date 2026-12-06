@@ -1,4 +1,5 @@
 #include "Algorithms.h"
+#include "../modules/SpatialOpen3D/SpatialOpen3D.h"
 #include <pcl/common/transforms.h>
 #include <pcl/common/io.h>
 #include <pcl/common/point_tests.h>
@@ -91,7 +92,8 @@ namespace demo
                     "Cannot create temporary IO directory beside the executable.");
                 path = directory.filePath("cloud." + suffix);
                 require(QFile::decodeName(QFile::encodeName(path)) == path,
-                    "PCL IO requires an executable directory representable in the local code "
+                    "Point cloud I/O requires an executable directory representable in the local "
+                    "code "
                     "page.");
             }
 
@@ -265,7 +267,47 @@ namespace demo
                 {count("最大迭代", 80, 1, 1000),
                     distance("最大对应距离", .3),
                     {"变换收敛阈值", .00000001, .000000001, .1, .00000001, 9},
-                    {"均方误差阈值", .000001, .000000001, .1, .000001, 9}}}};
+                    {"均方误差阈值", .000001, .000000001, .1, .000001, 9}}},
+            {Operation::Open3dVoxel,
+                "01  Open3D 体素降采样",
+                "PointCloud::VoxelDownSample",
+                "按体素聚合点并输出各体素内点的均值。",
+                "加载桌面示例，设置体素尺寸为 0.08，比较原始点云与降采样结果。",
+                {distance("体素尺寸", .08)}},
+            {Operation::Open3dStatistical,
+                "02  Open3D 统计去噪",
+                "PointCloud::RemoveStatisticalOutliers",
+                "根据邻域平均距离剔除离群点。",
+                "桌面示例 → 邻居数 20、标准差倍数 2。",
+                {count("邻居数", 20, 2, 500), distance("标准差倍数", 2., .01, 10.)}},
+            {Operation::Open3dNormals,
+                "03  Open3D 法线估计",
+                "PointCloud::EstimateNormals",
+                "使用半径和最大邻居数估计局部法线，并统一朝向 +Z。",
+                "球面示例 → 执行 → 勾选法线查看方向。",
+                {distance("邻域半径", .18),
+                    count("最大邻居数", 30, 3, 500),
+                    distance("法线显示长度", .1)}},
+            {Operation::Open3dPlane,
+                "04  Open3D RANSAC 平面分割",
+                "PointCloud::SegmentPlane",
+                "拟合最大支持平面，可保留平面内点，也可输出其补集。",
+                "桌面示例 → 删除平面 → 继续运行 Open3D DBSCAN。",
+                {distance("距离阈值", .016),
+                    count("最大迭代", 200, 1, 2000),
+                    count("保留平面（1）", 0, 0, 1)}},
+            {Operation::Open3dDbscan,
+                "05  Open3D DBSCAN 聚类",
+                "PointCloud::ClusterDBSCAN",
+                "按邻域密度聚类；各簇着色，噪声点显示为灰色。",
+                "先移除桌面平面 → 邻域半径 0.12、最少邻域点数 8。",
+                {distance("邻域半径", .12), count("最少邻域点数", 8, 2, 500)}},
+            {Operation::Open3dIcp,
+                "06  Open3D 点到点 ICP",
+                "registration::RegistrationICP",
+                "从单位矩阵开始匹配已有初始重叠的源和目标，输出对应比例、RMSE 和刚体变换。",
+                "点击 ICP 示例准备源和目标，再选择本算法。绿色点云为目标。",
+                {distance("最大对应距离", .3), count("最大迭代", 80, 1, 1000)}}};
         return items;
     }
 
@@ -358,7 +400,7 @@ namespace demo
         pcl::PCLPointCloud2 blob;
         int rc = suffix == "pcd" ? pcl::io::loadPCDFile(stage.narrow(), blob)
                                  : pcl::io::loadPLYFile(stage.narrow(), blob);
-        require(rc >= 0, "PCL could not parse this point cloud.");
+        require(rc >= 0, "Could not parse this point cloud.");
         for (const auto* field : {"x", "y", "z"})
         {
             require(pcl::getFieldIndex(blob, field) >= 0, "Input must have x, y and z fields.");
@@ -383,7 +425,7 @@ namespace demo
         IoStage stage(suffix);
         int rc = suffix == "pcd" ? pcl::io::savePCDFileBinary(stage.narrow(), *cloud)
                                  : pcl::io::savePLYFileBinary(stage.narrow(), *cloud);
-        require(rc >= 0, "PCL failed to write the point cloud.");
+        require(rc >= 0, "Could not write the point cloud.");
         commitFile(stage.path, filename);
     }
 
@@ -393,10 +435,128 @@ namespace demo
         require(QFileInfo(filename).suffix().compare("ply", Qt::CaseInsensitive) == 0,
             "Mesh output must use .ply.");
         IoStage stage("ply");
-        require(
-            pcl::io::savePLYFileBinary(stage.narrow(), mesh) >= 0, "PCL failed to write the mesh.");
+        require(pcl::io::savePLYFileBinary(stage.narrow(), mesh) >= 0, "Could not write the mesh.");
         commitFile(stage.path, filename);
     }
+
+    namespace
+    {
+        Result executeOpen3d(Open3dOperation op,
+            const Cloud& input,
+            const Values& parameters,
+            const Cloud::ConstPtr& target)
+        {
+            const bool normals = op == Open3dOperation::Normals;
+            const bool dbscan = op == Open3dOperation::Dbscan;
+            const bool icp = op == Open3dOperation::Icp;
+            require(input.size() >= 3, "Open3D requires at least three input points.");
+            require(!dbscan || input.size() <= 20000,
+                "Downsample to 20,000 points before DBSCAN to limit neighborhood memory.");
+            require(!icp || (target && target->size() >= 3),
+                "Prepare the ICP sample or load an ICP target with at least three points.");
+
+            auto copyCloud = [](const Cloud& cloud)
+            {
+                std::vector<Open3dPoint> points;
+                points.reserve(cloud.size());
+                for (const auto& point : cloud)
+                {
+                    require(pcl::isFinite(point), "Open3D requires finite coordinates.");
+                    points.push_back({point.x, point.y, point.z});
+                }
+                return points;
+            };
+            const auto source = copyCloud(input);
+            const auto fixed = icp ? copyCloud(*target) : std::vector<Open3dPoint>{};
+            std::vector<Open3dPoint> points(input.size());
+            std::vector<Open3dPoint> directions(normals ? input.size() : 0);
+            std::vector<int> labels(dbscan ? input.size() : 0);
+            Open3dOutput output{};
+            output.points = points.data();
+            output.normals = normals ? directions.data() : nullptr;
+            output.labels = dbscan ? labels.data() : nullptr;
+            require(runOpen3d(op,
+                        source.data(),
+                        source.size(),
+                        fixed.data(),
+                        fixed.size(),
+                        parameters.data(),
+                        output),
+                output.error);
+
+            Result result;
+            result.cloud->reserve(output.count);
+            for (std::size_t i = 0; i < output.count; ++i)
+            {
+                const auto& point = points[i];
+                result.cloud->emplace_back(float(point.x), float(point.y), float(point.z));
+            }
+            result.detail = QString("Open3D 0.20：%1 → %2 点").arg(input.size()).arg(output.count);
+            if (normals)
+            {
+                result.normals.reset(new Normals);
+                result.normals->reserve(output.count);
+                for (const auto& normal : directions)
+                {
+                    result.normals->emplace_back(float(normal.x), float(normal.y), float(normal.z));
+                }
+                result.normalScale = parameters[2];
+            }
+            if (op == Open3dOperation::Plane)
+            {
+                result.detail += QString("；平面内点 %1；[a,b,c,d] = [%2, %3, %4, %5]")
+                                     .arg(output.planeInliers)
+                                     .arg(output.plane[0])
+                                     .arg(output.plane[1])
+                                     .arg(output.plane[2])
+                                     .arg(output.plane[3]);
+            }
+            if (dbscan)
+            {
+                const Color palette[] = {{55, 199, 230},
+                    {255, 184, 75},
+                    {150, 128, 255},
+                    {75, 215, 147},
+                    {250, 110, 140},
+                    {130, 165, 255}};
+                int clusters = 0;
+                std::size_t noise = 0;
+                result.colors.reserve(labels.size());
+                for (int label : labels)
+                {
+                    if (label < 0)
+                    {
+                        ++noise;
+                        result.colors.push_back({125, 135, 150});
+                    }
+                    else
+                    {
+                        clusters = std::max(clusters, label + 1);
+                        result.colors.push_back(palette[label % 6]);
+                    }
+                }
+                result.detail += QString("；%1 簇；噪声点 %2").arg(clusters).arg(noise);
+            }
+            if (icp)
+            {
+                result.target = target;
+                result.fitness = output.fitness;
+                result.transform =
+                    Eigen::Map<const Eigen::Matrix4d>(output.transform).cast<float>();
+                std::ostringstream matrix;
+                matrix << result.transform;
+                result.detail += QString("；对应比例 %1；内点 RMSE %2\n变换矩阵：\n%3")
+                                     .arg(output.fitness, 0, 'g', 8)
+                                     .arg(output.rmse, 0, 'g', 8)
+                                     .arg(QString::fromStdString(matrix.str()));
+            }
+            if (result.cloud->empty())
+            {
+                result.detail += "\n结果为空，可撤销并调整参数。";
+            }
+            return result;
+        }
+    } // namespace
 
     Result execute(
         Operation op, const Cloud::ConstPtr& input, const Values& p, const Cloud::ConstPtr& target)
@@ -427,6 +587,18 @@ namespace demo
         // 每个分支都创建自己的算法对象，setInputCloud 只读取输入，不会原地修改它。
         switch (op)
         {
+            case Operation::Open3dVoxel:
+                return executeOpen3d(Open3dOperation::Voxel, *input, p, target);
+            case Operation::Open3dStatistical:
+                return executeOpen3d(Open3dOperation::Statistical, *input, p, target);
+            case Operation::Open3dNormals:
+                return executeOpen3d(Open3dOperation::Normals, *input, p, target);
+            case Operation::Open3dPlane:
+                return executeOpen3d(Open3dOperation::Plane, *input, p, target);
+            case Operation::Open3dDbscan:
+                return executeOpen3d(Open3dOperation::Dbscan, *input, p, target);
+            case Operation::Open3dIcp:
+                return executeOpen3d(Open3dOperation::Icp, *input, p, target);
             case Operation::Voxel:
             {
                 // 三个方向的 leaf size 都是坐标单位，不能为零。输出是体素内点的质心，

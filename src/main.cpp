@@ -36,9 +36,9 @@ int main(int argc, char* argv[])
     }
 
     QApplication app(argc, argv);
-    app.setApplicationName("PCLDemo");
+    app.setApplicationName("SpatialVisionLab");
     app.setOrganizationName("PCLLearning");
-    app.setWindowIcon(QIcon(":/icons/pcldemo.ico"));
+    app.setWindowIcon(QIcon(":/icons/spatialvisionlab.ico"));
 
     QString fontFamily = "Microsoft YaHei UI";
     if (selfTest)

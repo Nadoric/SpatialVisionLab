@@ -1,5 +1,5 @@
 <RCC>
     <qresource prefix="/icons">
-        <file>pcldemo.ico</file>
+        <file>spatialvisionlab.ico</file>
     </qresource>
 </RCC>
