@@ -127,3 +127,9 @@ PCL 工作区还可以用「球面示例」依次练习「法线与曲率」「M
 ```
 
 自测以 Qt 离屏模式执行，覆盖点云处理与配准、文件读写、连续处理与撤销，以及 RGB-D 双向流程。报告写入 `artifacts/self-test-Release.txt` 与 `artifacts/self-test-Debug.txt`。
+
+## 许可证
+
+本项目的原创代码采用 [GNU 通用公共许可证第 3 版](LICENSE)，仅适用第 3 版，SPDX 标识为 `GPL-3.0-only`。
+
+第三方组件继续适用各自的许可证，依赖清单见 [第三方 SDK 说明](third_party/README.md)。
