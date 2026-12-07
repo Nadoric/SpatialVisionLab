@@ -18,6 +18,7 @@ namespace demo
 {
     class PointCloudView;
     class RgbdPanel;
+    class YoloPanel;
 
     struct JobOutcome
     {
@@ -109,6 +110,7 @@ namespace demo
         PointCloudView* resultView_ = nullptr;
         RgbdPanel* rgbdPanel_ = nullptr;
         RgbdPanel* open3dRgbdPanel_ = nullptr;
+        YoloPanel* yoloPanel_ = nullptr;
         std::vector<QAction*> changingActions_;
         QFutureWatcher<JobOutcome>* watcher_ = nullptr;
         CloudWorkspace pclData_;

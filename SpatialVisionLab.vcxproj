@@ -51,6 +51,7 @@ QT_QPA_PLATFORM_PLUGIN_PATH=$(QtRoot)\plugins\platforms</LocalDebuggerEnvironmen
     <ClCompile Include="src\Algorithms.cpp" />
     <ClCompile Include="src\PointCloudView.cpp" />
     <ClCompile Include="src\MainWindow.cpp" />
+    <ClCompile Include="src\YoloPanel.cpp" />
     <ClCompile Include="src\SelfTest.cpp" />
     <ClCompile Include="src\RgbdAlgorithms.cpp" />
     <ClCompile Include="src\RgbdPanel.cpp" />
@@ -66,6 +67,7 @@ QT_QPA_PLATFORM_PLUGIN_PATH=$(QtRoot)\plugins\platforms</LocalDebuggerEnvironmen
   <!-- 原生 MSBuild 自定义生成：不需要 Qt VS Tools 扩展，也不需要先运行 CMake。 -->
   <ItemGroup>
     <ClInclude Include="src\MainWindow.h" />
+    <ClInclude Include="src\YoloPanel.h" />
     <ClInclude Include="src\PointCloudView.h" />
     <ClInclude Include="src\PreviewRaster.h" />
   </ItemGroup>

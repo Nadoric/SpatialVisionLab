@@ -5,3 +5,7 @@
 /.vs/
 *.user
 /third_party/*/
+/models/yolo/*.pt
+/models/yolo/*.onnx
+/models/yolo/bus.jpg
+/models/yolo/zidane.jpg

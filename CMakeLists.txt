@@ -24,7 +24,7 @@ set(Qt6_DIR "${sdk_root}/qt/lib/cmake/Qt6")
 list(PREPEND CMAKE_PREFIX_PATH "${sdk_root}/qt")
 find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
 set(OpenCV_DIR "${sdk_root}/opencv/build")
-find_package(OpenCV 5 REQUIRED CONFIG COMPONENTS core imgproc imgcodecs features photo geometry)
+find_package(OpenCV 5 REQUIRED CONFIG COMPONENTS core imgproc imgcodecs features photo geometry dnn)
 find_package(PCL 1.15 REQUIRED COMPONENTS common io filters features search kdtree octree sample_consensus segmentation surface registration visualization)
 
 # 独立编译预览光栅化，避免新版 SDK 的头文件进入 PCL 的编译单元。
@@ -77,6 +77,7 @@ add_executable(SpatialVisionLab WIN32
     src/main.cpp src/Algorithms.cpp src/Algorithms.h
     src/PointCloudView.cpp src/PointCloudView.h
     src/MainWindow.cpp src/MainWindow.h src/SelfTest.cpp src/SelfTest.h
+    src/YoloPanel.cpp src/YoloPanel.h
     src/RgbdAlgorithms.cpp src/RgbdAlgorithms.h src/RgbdPanel.cpp src/RgbdPanel.h src/CvSelfTest.cpp)
 target_include_directories(SpatialVisionLab PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 target_include_directories(SpatialVisionLab SYSTEM PRIVATE ${PCL_INCLUDE_DIRS})

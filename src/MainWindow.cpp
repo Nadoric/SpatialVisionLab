@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "PointCloudView.h"
 #include "RgbdPanel.h"
+#include "YoloPanel.h"
 #include <pcl/common/point_tests.h>
 #include <QtConcurrent/QtConcurrentRun>
 #include <QAction>
@@ -68,7 +69,8 @@ namespace demo
     bool MainWindow::isBusy() const
     {
         return watcher_ != nullptr || (rgbdPanel_ && rgbdPanel_->isBusy()) ||
-            (open3dRgbdPanel_ && open3dRgbdPanel_->isBusy());
+            (open3dRgbdPanel_ && open3dRgbdPanel_->isBusy()) ||
+            (yoloPanel_ && yoloPanel_->isBusy());
     }
 
     void MainWindow::buildUi()
@@ -396,6 +398,8 @@ namespace demo
         open3dRgbdPanel_ = new RgbdPanel("Open3D");
         open3dRgbdPanel_->setObjectName("open3dRgbdWorkspace");
         tabs->addTab(open3dRgbdPanel_, "OpenCV + Open3D 联动");
+        yoloPanel_ = new YoloPanel;
+        tabs->addTab(yoloPanel_, "YOLO 工作区");
         auto connectRgbd = [this, tabs](RgbdPanel* panel, CloudWorkspace& data, QWidget* page)
         {
             panel->setCallbacks(

@@ -6,6 +6,7 @@
 #include <pcl/common/transforms.h>
 #include <pcl/conversions.h>
 #include <QApplication>
+#include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
@@ -14,6 +15,7 @@
 #include <QImage>
 #include <QFontMetrics>
 #include <QListWidget>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -502,9 +504,71 @@ namespace demo
                 auto tabs = window.findChild<QTabWidget*>("workspaceTabs");
                 auto open3d = window.findChild<QWidget*>("open3dWorkspace");
                 auto pcl = window.findChild<QWidget*>("pclWorkspace");
-                check(list && button && parameter && tabs && open3d && pcl && tabs->count() == 4 &&
+                check(list && button && parameter && tabs && open3d && pcl && tabs->count() == 5 &&
                         list->count() == 15,
                     "UI controls and workspace tabs");
+                auto yolo = tabs->findChild<QWidget*>("yoloWorkspace");
+                check(yolo && tabs->tabText(tabs->indexOf(yolo)) == "YOLO 工作区",
+                    "YOLO workspace missing");
+                QDir modelRoot(QCoreApplication::applicationDirPath());
+                while (!modelRoot.exists("models/yolo/yolo26n.onnx") && modelRoot.cdUp())
+                {
+                }
+                if (modelRoot.exists("models/yolo/yolo26n.onnx") &&
+                    modelRoot.exists("models/yolo/bus.jpg"))
+                {
+                    tabs->setCurrentWidget(yolo);
+                    auto example = yolo->findChild<QPushButton*>("yoloExample");
+                    auto presets = yolo->findChild<QComboBox*>("yoloExampleList");
+                    auto run = yolo->findChild<QPushButton*>("yoloRun");
+                    auto save = yolo->findChild<QPushButton*>("yoloSave");
+                    auto yoloStatus = yolo->findChild<QLabel*>("yoloStatus");
+                    check(example && presets && run && save && yoloStatus && presets->count() == 6,
+                        "YOLO example controls missing");
+                    const QString assets[] = {"yolo26n.onnx",
+                        "zidane.jpg",
+                        "yolo26n-e2e.onnx",
+                        "yolo11n.onnx",
+                        "yolov5nu.onnx",
+                        "yolo26n-cls.onnx"};
+                    for (int i = 0; i < presets->count(); ++i)
+                    {
+                        if (!modelRoot.exists("models/yolo/" + assets[i]))
+                        {
+                            continue;
+                        }
+                        presets->setCurrentIndex(i);
+                        example->click();
+                        check(yoloStatus->text().startsWith("已加载"),
+                            qPrintable(yoloStatus->text()));
+                        run->click();
+                        waitForWindow(window);
+                        const auto summary = yoloStatus->text();
+                        const bool valid = i == 5
+                            ? summary.count('%') == 5
+                            : summary.contains("检测到") && !summary.contains("检测到 0 个目标");
+                        const auto detail = presets->currentText() + " — " + summary;
+                        check(save->isEnabled() && valid, qPrintable(detail));
+                        report << "  YOLO " + detail;
+                    }
+                    auto processing = yolo->findChild<QComboBox*>("yoloProcessing");
+                    check(processing && processing->count() == 5, "YOLO postprocessing missing");
+                    presets->setCurrentIndex(0);
+                    example->click();
+                    for (int i = 1; i < processing->count(); ++i)
+                    {
+                        processing->setCurrentIndex(i);
+                        run->click();
+                        waitForWindow(window);
+                        const auto summary = yoloStatus->text();
+                        check(save->isEnabled() &&
+                                summary.contains("OpenCV " + processing->currentText()) &&
+                                !summary.contains("0 个区域"),
+                            qPrintable(summary));
+                        report << "  YOLO " + summary;
+                    }
+                    tabs->setCurrentWidget(pcl);
+                }
                 auto originalView = window.findChild<PointCloudView*>("originalView");
                 auto resultView = window.findChild<PointCloudView*>("resultView");
                 check(originalView && resultView, "point cloud views missing");

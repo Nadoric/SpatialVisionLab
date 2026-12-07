@@ -36,6 +36,9 @@
         <ClCompile Include="src\MainWindow.cpp">
             <Filter>Source Files</Filter>
         </ClCompile>
+        <ClCompile Include="src\YoloPanel.cpp">
+            <Filter>Source Files</Filter>
+        </ClCompile>
         <ClCompile Include="src\SelfTest.cpp">
             <Filter>Source Files</Filter>
         </ClCompile>
@@ -72,6 +75,9 @@
             <Filter>Header Files</Filter>
         </ClInclude>
         <ClInclude Include="src\MainWindow.h">
+            <Filter>Header Files</Filter>
+        </ClInclude>
+        <ClInclude Include="src\YoloPanel.h">
             <Filter>Header Files</Filter>
         </ClInclude>
         <ClInclude Include="src\PointCloudView.h">
